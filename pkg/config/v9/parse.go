@@ -18,7 +18,7 @@ func parse(data []byte) (Config, error) {
 	return cfg, err
 }
 
-func upgradeIfNeeded(c any, _ []byte) (any, error) {
+func upgradeIfNeeded(c any, raw []byte) (any, error) {
 	old, ok := c.(previous.Config)
 	if !ok {
 		return c, nil
@@ -26,5 +26,20 @@ func upgradeIfNeeded(c any, _ []byte) (any, error) {
 
 	var config Config
 	types.CloneThroughJSON(old, &config)
+
+	// v8's redact_secrets is a plain bool with omitempty, so an explicit
+	// false doesn't survive the clone and would read as unset (on) here.
+	var original struct {
+		Agents map[string]struct {
+			RedactSecrets *bool `yaml:"redact_secrets"`
+		} `yaml:"agents"`
+	}
+	if err := yaml.Unmarshal(raw, &original); err != nil {
+		return nil, err
+	}
+	for i := range config.Agents {
+		config.Agents[i].RedactSecrets = original.Agents[config.Agents[i].Name].RedactSecrets
+	}
+
 	return config, nil
 }
